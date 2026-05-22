@@ -103,12 +103,21 @@ func (r *RawList[T]) DecodeRLP(s *Stream) error {
 
 // Items decodes and returns all items in the list.
 func (r *RawList[T]) Items() ([]T, error) {
-	items := make([]T, r.Len())
+	n := r.Len()
+	// Cap the initial capacity to prevent memory amplification attacks.
+	// If the list is large, we'll grow the slice as we decode.
+	initialCap := n
+	if initialCap > 1024 {
+		initialCap = 1024
+	}
+	items := make([]T, 0, initialCap)
 	it := r.ContentIterator()
-	for i := 0; it.Next(); i++ {
-		if err := DecodeBytes(it.Value(), &items[i]); err != nil {
-			return items[:i], err
+	for it.Next() {
+		var item T
+		if err := DecodeBytes(it.Value(), &item); err != nil {
+			return items, err
 		}
+		items = append(items, item)
 	}
 	return items, nil
 }
